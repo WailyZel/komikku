@@ -1,0 +1,77 @@
+name: Release APK
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: 'ubuntu-24.04'
+
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Apply latest feature patch
+        run: |
+          latest=$(ls -d custom/v*/ | sort -V | tail -1)
+          echo "Using patch from $latest"
+          echo "PATCH_DIR=$latest" >> "$GITHUB_ENV"
+          cat "$latest"part*.b64 | tr -d ' \r\n' | base64 -d | gunzip > /tmp/features.patch
+          git apply --verbose /tmp/features.patch
+
+      - name: Use persistent signing key
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_B64" ]; then
+            echo "::error::Secret DEBUG_KEYSTORE_B64 is missing. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+
+      - name: Set up gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+
+      - name: Fix code format
+        run: ./gradlew spotlessApply
+
+      - name: Build app
+        run: ./gradlew assembleDebug
+
+      - name: Prepare APK
+        run: |
+          mkdir -p out
+          ls -la app/build/outputs/apk/debug/
+          universal=$(ls app/build/outputs/apk/debug/*.apk | grep -i universal | head -1 || true)
+          [ -z "$universal" ] && universal=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          cp "$universal" "out/Komikku-Custom-v${{ inputs.version }}-universal.apk"
+          arm64=$(ls app/build/outputs/apk/debug/*.apk | grep -i arm64 | head -1 || true)
+          [ -n "$arm64" ] && cp "$arm64" "out/Komikku-Custom-v${{ inputs.version }}-arm64-v8a.apk"
+          ls -la out
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}-custom
+          name: Komikku Custom v${{ inputs.version }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: out/*.apk
+          body_path: custom/release-notes.md
