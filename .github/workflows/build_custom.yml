@@ -1,0 +1,52 @@
+name: Build custom APK
+on:
+  push:
+    branches:
+      - master
+      - my-features
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: 'ubuntu-24.04'
+
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Apply feature patch
+        run: |
+          cat custom/features.part1.b64 custom/features.part2.b64 | tr -d ' \r\n' | base64 -d | gunzip > /tmp/features.patch
+          git apply --verbose /tmp/features.patch
+
+      - name: Set up gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+
+      - name: Fix code format
+        run: ./gradlew spotlessApply
+
+      - name: Build app
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: komikku-custom-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
