@@ -61,16 +61,16 @@ jobs:
           ls -la app/build/outputs/apk/debug/
           universal=$(ls app/build/outputs/apk/debug/*.apk | grep -i universal | head -1 || true)
           [ -z "$universal" ] && universal=$(ls app/build/outputs/apk/debug/*.apk | head -1)
-          cp "$universal" "out/Komikku-Custom-v${{ inputs.version }}-universal.apk"
+          cp "$universal" "out/Panelo-v${{ inputs.version }}-universal.apk"
           arm64=$(ls app/build/outputs/apk/debug/*.apk | grep -i arm64 | head -1 || true)
-          [ -n "$arm64" ] && cp "$arm64" "out/Komikku-Custom-v${{ inputs.version }}-arm64-v8a.apk"
+          [ -n "$arm64" ] && cp "$arm64" "out/Panelo-v${{ inputs.version }}-arm64-v8a.apk"
           ls -la out
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ inputs.version }}-custom
-          name: Komikku Custom v${{ inputs.version }}
+          name: Panelo v${{ inputs.version }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: out/*.apk
